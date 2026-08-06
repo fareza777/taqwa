@@ -1,0 +1,72 @@
+name: taqwa
+description: "Taqwa — Waktu Shalat, Al-Quran, Kiblat & Dzikir untuk Indonesia"
+publish_to: 'none'
+
+version: 1.4.0+5
+
+environment:
+  sdk: ^3.12.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  http: ^1.2.2
+  geolocator: ^13.0.1
+  sensors_plus: ^6.1.1
+  intl: ^0.20.2
+  shared_preferences: ^2.3.2
+  flutter_compass: ^0.8.1
+  scrollable_positioned_list: ^0.3.8
+  hijri: ^3.0.0
+  in_app_review: ^2.0.10
+  dynamic_color: ^1.8.1
+  flutter_local_notifications: ^19.0.0
+  timezone: ^0.10.0
+  flutter_timezone: ^4.0.0
+  share_plus: ^11.0.0
+  path_provider: ^2.1.5
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
+  flutter_native_splash: ^2.4.6
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/icon/
+    - assets/figures/
+
+  fonts:
+    - family: Amiri
+      fonts:
+        - asset: assets/fonts/Amiri-Regular.ttf
+        - asset: assets/fonts/Amiri-Bold.ttf
+          weight: 700
+    - family: Spectral
+      fonts:
+        - asset: assets/fonts/Spectral-Regular.ttf
+        - asset: assets/fonts/Spectral-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Spectral-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Spectral-Bold.ttf
+          weight: 700
+
+flutter_launcher_icons:
+  android: true
+  image_path: "assets/icon/siraj_icon.png"
+  adaptive_icon_background: "assets/icon/siraj_icon_bg.png"
+  adaptive_icon_foreground: "assets/icon/siraj_icon_fg.png"
+  min_sdk_android: 21
+
+flutter_native_splash:
+  color: "#051E16"
+  image: "assets/icon/siraj_icon_fg.png"
+  android: true
+  android_12:
+    color: "#051E16"
+    image: "assets/icon/siraj_icon_fg.png"

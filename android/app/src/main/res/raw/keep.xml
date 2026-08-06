@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Suara adzan hanya dirujuk secara dinamis (by name) dari kode Dart
+     lewat RawResourceAndroidNotificationSound, sehingga resource shrinker
+     menganggapnya tidak terpakai dan membuangnya dari APK. Keep eksplisit. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@raw/adhan_full,@raw/adhan_takbir" />

@@ -1,0 +1,278 @@
+/// Doa-doa harian pilihan dari Al-Qur'an dan as-Sunnah yang sahih,
+/// sebagaimana dipahami dan diamalkan oleh para salafus shalih.
+/// Setiap doa dicantumkan beserta riwayatnya agar mudah ditelaah.
+class DuaItem {
+  const DuaItem({
+    required this.id,
+    required this.category,
+    required this.title,
+    required this.arabic,
+    required this.latin,
+    required this.translation,
+    required this.source,
+  });
+
+  final int id;
+  final String category;
+  final String title;
+  final String arabic;
+  final String latin;
+  final String translation;
+  final String source;
+}
+
+const List<DuaItem> duaData = [
+  // ---------------------------------------------------------- Tidur & Bangun
+  DuaItem(
+    id: 1,
+    category: 'Tidur & Bangun',
+    title: 'Doa Sebelum Tidur',
+    arabic: 'بِاسْمِكَ اللَّهُمَّ أَمُوتُ وَأَحْيَا',
+    latin: "Bismikallāhumma amūtu wa ahyā.",
+    translation:
+        'Dengan nama-Mu, ya Allah, aku mati dan aku hidup.',
+    source: 'HR. Bukhari no. 6325',
+  ),
+  DuaItem(
+    id: 2,
+    category: 'Tidur & Bangun',
+    title: 'Doa Bangun Tidur',
+    arabic:
+        'الْحَمْدُ لِلَّهِ الَّذِي أَحْيَانَا بَعْدَ مَا أَمَاتَنَا وَإِلَيْهِ النُّشُورُ',
+    latin:
+        "Alhamdulillāhil-ladzī ahyānā ba'da mā amātanā wa ilaihin-nusyūr.",
+    translation:
+        'Segala puji bagi Allah yang telah menghidupkan kami setelah mematikan kami, dan kepada-Nya kami dibangkitkan.',
+    source: 'HR. Bukhari no. 6324',
+  ),
+
+  // ---------------------------------------------------------- Makan & Minum
+  DuaItem(
+    id: 3,
+    category: 'Makan & Minum',
+    title: 'Doa Sebelum Makan',
+    arabic: 'بِسْمِ اللَّهِ فِي أَوَّلِهِ وَآخِرِهِ',
+    latin: "Bismillāhi fī awwalihi wa ākhirih.",
+    translation:
+        'Dengan nama Allah pada awal dan akhirnya.',
+    source: 'HR. Abu Dawud no. 3767 (sahih)',
+  ),
+  DuaItem(
+    id: 4,
+    category: 'Makan & Minum',
+    title: 'Doa Setelah Makan',
+    arabic:
+        'الْحَمْدُ لِلَّهِ الَّذِي أَطْعَمَنَا وَسَقَانَا وَجَعَلَنَا مُسْلِمِينَ',
+    latin:
+        "Alhamdulillāhil-ladzī ath'amanā wa saqānā wa ja'alanā muslimīn.",
+    translation:
+        'Segala puji bagi Allah yang telah memberi kami makan dan minum, serta menjadikan kami kaum muslimin.',
+    source: 'HR. Abu Dawud no. 3850, Tirmidzi no. 3457',
+  ),
+  DuaItem(
+    id: 5,
+    category: 'Makan & Minum',
+    title: 'Doa Berbuka Puasa',
+    arabic:
+        'ذَهَبَ الظَّمَأُ وَابْتَلَّتِ الْعُرُوقُ وَثَبَتَ الْأَجْرُ إِنْ شَاءَ اللَّهُ',
+    latin:
+        "Dzahabazh-zhamau wabtallatil-'urūqu wa tsabatal-ajru insyā Allāh.",
+    translation:
+        'Telah hilang dahaga, urat-urat telah basah, dan pahala telah tetap, insya Allah.',
+    source: 'HR. Abu Dawud no. 2357 (sahih)',
+  ),
+
+  // ------------------------------------------------------ Keluar-Masuk Rumah
+  DuaItem(
+    id: 6,
+    category: 'Rumah',
+    title: 'Doa Keluar Rumah',
+    arabic:
+        'بِسْمِ اللَّهِ تَوَكَّلْتُ عَلَى اللَّهِ وَلَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ',
+    latin:
+        "Bismillāhi tawakkaltu 'alallāhi wa lā hawla wa lā quwwata illā billāh.",
+    translation:
+        'Dengan nama Allah, aku bertawakal kepada Allah; tiada daya dan kekuatan kecuali dengan (pertolongan) Allah.',
+    source: 'HR. Abu Dawud no. 5095, Tirmidzi no. 3426 (sahih)',
+  ),
+  DuaItem(
+    id: 7,
+    category: 'Rumah',
+    title: 'Doa Masuk Rumah',
+    arabic:
+        'بِسْمِ اللَّهِ وَلَجْنَا وَبِسْمِ اللَّهِ خَرَجْنَا وَعَلَى رَبِّنَا تَوَكَّلْنَا',
+    latin:
+        "Bismillāhi walajnā wa bismillāhi kharajnā wa 'alā rabbinā tawakkalnā.",
+    translation:
+        'Dengan nama Allah kami masuk, dengan nama Allah kami keluar, dan kepada Rabb kami kami bertawakal.',
+    source: 'HR. Abu Dawud no. 5096 (sahih)',
+  ),
+
+  // ------------------------------------------------------------------ Masjid
+  DuaItem(
+    id: 8,
+    category: 'Masjid',
+    title: 'Doa Masuk Masjid',
+    arabic: 'اللَّهُمَّ افْتَحْ لِي أَبْوَابَ رَحْمَتِكَ',
+    latin: "Allāhummaftah lī abwāba rahmatik.",
+    translation: 'Ya Allah, bukakanlah untukku pintu-pintu rahmat-Mu.',
+    source: 'HR. Muslim no. 713',
+  ),
+  DuaItem(
+    id: 9,
+    category: 'Masjid',
+    title: 'Doa Keluar Masjid',
+    arabic: 'اللَّهُمَّ إِنِّي أَسْأَلُكَ مِنْ فَضْلِكَ',
+    latin: "Allāhumma innī as'aluka min fadhlik.",
+    translation: 'Ya Allah, sesungguhnya aku memohon karunia-Mu.',
+    source: 'HR. Muslim no. 713',
+  ),
+
+  // -------------------------------------------------------------- Perjalanan
+  DuaItem(
+    id: 10,
+    category: 'Perjalanan',
+    title: 'Doa Naik Kendaraan',
+    arabic:
+        'سُبْحَانَ الَّذِي سَخَّرَ لَنَا هَذَا وَمَا كُنَّا لَهُ مُقْرِنِينَ وَإِنَّا إِلَى رَبِّنَا لَمُنْقَلِبُونَ',
+    latin:
+        "Subhānal-ladzī sakhkhara lanā hādzā wa mā kunnā lahū muqrinīn, wa innā ilā rabbinā lamunqalibūn.",
+    translation:
+        'Mahasuci Dzat yang telah menundukkan semua ini bagi kami, padahal sebelumnya kami tidak mampu menguasainya; dan sesungguhnya kami akan kembali kepada Rabb kami.',
+    source: 'QS. Az-Zukhruf: 13-14; HR. Muslim no. 1342',
+  ),
+
+  // -------------------------------------------------------------- Kamar Mandi
+  DuaItem(
+    id: 11,
+    category: 'Kamar Mandi',
+    title: 'Doa Masuk Kamar Mandi',
+    arabic: 'اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنَ الْخُبُثِ وَالْخَبَائِثِ',
+    latin: "Allāhumma innī a'ūdzu bika minal-khubutsi wal-khabā'its.",
+    translation:
+        'Ya Allah, aku berlindung kepada-Mu dari setan laki-laki dan setan perempuan.',
+    source: 'HR. Bukhari no. 142, Muslim no. 375',
+  ),
+  DuaItem(
+    id: 12,
+    category: 'Kamar Mandi',
+    title: 'Doa Keluar Kamar Mandi',
+    arabic: 'غُفْرَانَكَ',
+    latin: 'Ghufrānaka.',
+    translation: 'Aku memohon ampunan-Mu.',
+    source: 'HR. Abu Dawud no. 30, Tirmidzi no. 7 (sahih)',
+  ),
+
+  // ------------------------------------------------------------- Doa Pilihan
+  DuaItem(
+    id: 13,
+    category: 'Doa Pilihan',
+    title: 'Sayyidul Istighfar',
+    arabic:
+        'اللَّهُمَّ أَنْتَ رَبِّي لَا إِلَهَ إِلَّا أَنْتَ خَلَقْتَنِي وَأَنَا عَبْدُكَ وَأَنَا عَلَى عَهْدِكَ وَوَعْدِكَ مَا اسْتَطَعْتُ أَعُوذُ بِكَ مِنْ شَرِّ مَا صَنَعْتُ أَبُوءُ لَكَ بِنِعْمَتِكَ عَلَيَّ وَأَبُوءُ بِذَنْبِي فَاغْفِرْ لِي فَإِنَّهُ لَا يَغْفِرُ الذُّنُوبَ إِلَّا أَنْتَ',
+    latin:
+        "Allāhumma anta rabbī lā ilāha illā anta, khalaqtanī wa anā 'abduka, wa anā 'alā 'ahdika wa wa'dika mastatha'tu, a'ūdzu bika min syarri mā shana'tu, abū'u laka bini'matika 'alayya, wa abū'u bidzanbī, faghfir lī fa innahū lā yaghfirudz-dzunūba illā anta.",
+    translation:
+        'Ya Allah, Engkau adalah Rabbku, tiada ilah yang berhak disembah selain Engkau. Engkau telah menciptakanku dan aku adalah hamba-Mu, dan aku berada di atas perjanjian dan janji-Mu semampuku. Aku berlindung kepada-Mu dari keburukan yang aku perbuat. Aku mengakui nikmat-Mu kepadaku dan aku mengakui dosaku. Maka ampunilah aku, karena tidak ada yang mengampuni dosa selain Engkau.',
+    source: 'HR. Bukhari no. 6306',
+  ),
+  DuaItem(
+    id: 14,
+    category: 'Doa Pilihan',
+    title: 'Doa untuk Kedua Orang Tua',
+    arabic: 'رَبِّ ارْحَمْهُمَا كَمَا رَبَّيَانِي صَغِيرًا',
+    latin: "Rabbir-hamhumā kamā rabbayānī shaghīrā.",
+    translation:
+        'Ya Rabbku, sayangilah keduanya sebagaimana keduanya telah menyayangiku di waktu kecil.',
+    source: 'QS. Al-Isra: 24',
+  ),
+  DuaItem(
+    id: 15,
+    category: 'Doa Pilihan',
+    title: 'Doa Selamat Dunia & Akhirat',
+    arabic:
+        'رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ',
+    latin:
+        "Rabbanā ātinā fid-dunyā hasanah, wa fil-ākhirati hasanah, wa qinā 'adzāban-nār.",
+    translation:
+        'Ya Rabb kami, berikanlah kepada kami kebaikan di dunia dan kebaikan di akhirat, serta lindungilah kami dari azab neraka.',
+    source: 'QS. Al-Baqarah: 201; HR. Bukhari no. 6389',
+  ),
+  DuaItem(
+    id: 16,
+    category: 'Doa Pilihan',
+    title: 'Berlindung dari Gelisah & Malas',
+    arabic:
+        'اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنَ الْهَمِّ وَالْحَزَنِ وَالْعَجْزِ وَالْكَسَلِ وَالْبُخْلِ وَالْجُبْنِ وَضَلَعِ الدَّيْنِ وَغَلَبَةِ الرِّجَالِ',
+    latin:
+        "Allāhumma innī a'ūdzu bika minal-hammi wal-hazan, wal-'ajzi wal-kasal, wal-bukhli wal-jubn, wa dhala'id-daini wa ghalabatir-rijāl.",
+    translation:
+        'Ya Allah, aku berlindung kepada-Mu dari kegelisahan dan kesedihan, dari kelemahan dan kemalasan, dari kekikiran dan kepengecutan, dari lilitan utang dan tekanan orang lain.',
+    source: 'HR. Bukhari no. 6369',
+  ),
+  DuaItem(
+    id: 17,
+    category: 'Doa Pilihan',
+    title: 'Doa Memohon Ilmu yang Bermanfaat',
+    arabic:
+        'اللَّهُمَّ إِنِّي أَسْأَلُكَ عِلْمًا نَافِعًا وَرِزْقًا طَيِّبًا وَعَمَلًا مُتَقَبَّلًا',
+    latin:
+        "Allāhumma innī as'aluka 'ilman nāfi'ā, wa rizqan thayyibā, wa 'amalan mutaqabbalā.",
+    translation:
+        'Ya Allah, aku memohon kepada-Mu ilmu yang bermanfaat, rezeki yang baik, dan amal yang diterima.',
+    source: 'HR. Ibnu Majah no. 925 (sahih)',
+  ),
+  DuaItem(
+    id: 18,
+    category: 'Doa Pilihan',
+    title: 'Doa Qunut Witir',
+    arabic:
+        'اللَّهُمَّ اهْدِنِي فِيمَنْ هَدَيْتَ وَعَافِنِي فِيمَنْ عَافَيْتَ وَتَوَلَّنِي فِيمَنْ تَوَلَّيْتَ',
+    latin:
+        "Allāhummahdinī fīman hadait, wa 'āfinī fīman 'āfait, wa tawallanī fīman tawallait.",
+    translation:
+        'Ya Allah, berilah aku petunjuk bersama orang-orang yang telah Engkau beri petunjuk, berilah aku keselamatan bersama orang-orang yang telah Engkau beri keselamatan, dan pimpinlah aku bersama orang-orang yang telah Engkau pimpin.',
+    source: 'HR. Abu Dawud no. 1425, Tirmidzi no. 464 (sahih)',
+  ),
+  DuaItem(
+    id: 19,
+    category: 'Doa Pilihan',
+    title: 'Doa Ketika Turun Hujan',
+    arabic: 'اللَّهُمَّ صَيِّبًا نَافِعًا',
+    latin: "Allāhumma shayyiban nāfi'ā.",
+    translation: 'Ya Allah, jadikanlah hujan yang bermanfaat.',
+    source: 'HR. Bukhari no. 1032',
+  ),
+  DuaItem(
+    id: 20,
+    category: 'Doa Pilihan',
+    title: 'Doa Bercermin',
+    arabic: 'اللَّهُمَّ كَمَا حَسَّنْتَ خَلْقِي فَحَسِّنْ خُلُقِي',
+    latin: "Allāhumma kamā hassanta khalqī fa hassin khuluqī.",
+    translation:
+        'Ya Allah, sebagaimana Engkau telah membaguskan rupaku, maka baguskanlah pula akhlakku.',
+    source: 'HR. Ahmad no. 24392 (sahih)',
+  ),
+  DuaItem(
+    id: 21,
+    category: 'Doa Pilihan',
+    title: 'Doa Masuk Pasar',
+    arabic:
+        'لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ يُحْيِي وَيُمِيتُ وَهُوَ حَيٌّ لَا يَمُوتُ بِيَدِهِ الْخَيْرُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ',
+    latin:
+        "Lā ilāha illallāhu wahdahū lā syarīka lah, lahul-mulku wa lahul-hamdu, yuhyī wa yumīt, wa huwa hayyun lā yamūt, biyadihil-khair, wa huwa 'alā kulli syai'in qadīr.",
+    translation:
+        'Tiada ilah yang berhak disembah selain Allah semata, tiada sekutu bagi-Nya. Milik-Nya kerajaan dan segala puji. Dia menghidupkan dan mematikan. Dia Mahahidup dan tidak mati. Di tangan-Nya segala kebaikan, dan Dia Mahakuasa atas segala sesuatu.',
+    source: 'HR. Tirmidzi no. 3428 (sahih)',
+  ),
+  DuaItem(
+    id: 22,
+    category: 'Doa Pilihan',
+    title: 'Doa Ketika Bersin',
+    arabic: 'الْحَمْدُ لِلَّهِ',
+    latin: 'Alhamdulillāh.',
+    translation:
+        'Segala puji bagi Allah. (Yang mendengar menjawab: yarhamukallāh — semoga Allah merahmatimu.)',
+    source: 'HR. Bukhari no. 6224',
+  ),
+];
