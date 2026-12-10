@@ -6,15 +6,17 @@ import 'l10n/app_strings.dart';
 import 'screens/splash_screen.dart';
 import 'services/bookmark_service.dart';
 import 'services/notification_service.dart';
+import 'services/prayer_settings_controller.dart';
 import 'theme_controller.dart';
+import 'utils/hijri_util.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // Wajib: muat data lokal Indonesia agar DateFormat('id_ID') tidak crash.
   await initializeDateFormatting('id_ID', null);
-  // Muat preferensi tema, bahasa & pembatas buku yang tersimpan.
   await themeController.load();
   await l10n.load();
+  await hijriController.load();
+  await prayerSettings.load();
   await bookmarkService.load();
   await notificationService.init();
   runApp(const TaqwaApp());
@@ -38,8 +40,7 @@ class TaqwaApp extends StatelessWidget {
             if (useDynamic) {
               lightTheme =
                   SirajTheme.fromDynamic(lightDynamic, Brightness.light);
-              darkTheme = SirajTheme.fromDynamic(
-                  darkDynamic, Brightness.dark,
+              darkTheme = SirajTheme.fromDynamic(darkDynamic, Brightness.dark,
                   oled: themeController.oledBlack);
             } else {
               final palette = appPalettes[themeController.paletteIndex];

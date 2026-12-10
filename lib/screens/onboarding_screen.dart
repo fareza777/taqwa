@@ -5,6 +5,7 @@ import '../app_theme.dart';
 import '../data/indonesia_cities.dart';
 import '../l10n/app_strings.dart';
 import '../services/location_service.dart';
+import '../services/prayer_settings_controller.dart';
 import '../widgets/islamic_pattern.dart';
 import 'home_screen.dart';
 import 'splash_screen.dart';
@@ -45,7 +46,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Future<void> _finish() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(SplashScreen.onboardingKey, true);
-    await prefs.setString(OnboardingScreen.cityKey, _city.name);
+    await prayerSettings.setCity(_city);
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
@@ -138,7 +139,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       child: Row(
         children: [
           Text(
-            'SIRAJ',
+            'TAQWA',
             style: TextStyle(
               fontFamily: 'Spectral',
               fontSize: 15,

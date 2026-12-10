@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'models/prayer_times.dart';
 
-/// Siraj design system.
+/// Taqwa design system (sebelumnya SirajTheme — nama kelas dipertahankan
+/// untuk kompatibilitas internal).
 /// A premium Islamic aesthetic: deep emerald green + warm gold on cream canvas,
 /// with a refined dark mode. Typography blends the Spectral serif for Latin
 /// text with the Amiri serif for Arabic — both bundled as app assets so they
@@ -241,6 +243,32 @@ LinearGradient sirajSkyGradient(DateTime now) {
     colors = const [Color(0xFF3E2A5E), Color(0xFF7A3A4A)];
   } else {
     // Malam: pekat menenangkan.
+    colors = const [Color(0xFF081226), Color(0xFF0B3D33)];
+  }
+  return LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: colors,
+  );
+}
+
+/// Gradien suasana langit adaptif berdasarkan jadwal shalat aktual kota pengguna.
+LinearGradient sirajSkyGradientForSchedule(
+    DateTime now, PrayerSchedule schedule) {
+  final List<Color> colors;
+  if (!now.isBefore(schedule.fajr) && now.isBefore(schedule.sunrise)) {
+    colors = const [Color(0xFF1B2350), Color(0xFF0E4F5C), Color(0xFF0E7C61)];
+  } else if (!now.isBefore(schedule.sunrise) &&
+      now.isBefore(schedule.dhuhr.subtract(const Duration(hours: 2)))) {
+    colors = const [Color(0xFF0B5E54), Color(0xFF12876B)];
+  } else if (!now.isBefore(schedule.dhuhr.subtract(const Duration(hours: 2))) &&
+      now.isBefore(schedule.asr)) {
+    colors = const [Color(0xFF0B5E7E), Color(0xFF0E7C61)];
+  } else if (!now.isBefore(schedule.asr) && now.isBefore(schedule.maghrib)) {
+    colors = const [Color(0xFF7A4A1E), Color(0xFF0E6E58)];
+  } else if (!now.isBefore(schedule.maghrib) && now.isBefore(schedule.isha)) {
+    colors = const [Color(0xFF3E2A5E), Color(0xFF7A3A4A)];
+  } else {
     colors = const [Color(0xFF081226), Color(0xFF0B3D33)];
   }
   return LinearGradient(

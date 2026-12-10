@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../app_theme.dart';
 import '../data/islamic_events.dart';
+import '../l10n/app_strings.dart';
 import '../utils/hijri_util.dart';
 import '../widgets/islamic_pattern.dart';
 
-/// Kalender Hijriyah & Masehi dengan catatan puasa sunnah, hari besar Islam,
-/// dan hari yang dilarang berpuasa.
+/// Kalender Hijriyah & Masehi sesuai Manhaj Salaf: hanya menampilkan puasa
+/// wajib/sunnah yang sahih, dua hari raya syar'i (Idul Fitri & Idul Adha),
+/// hari tasyrik yang dilarang puasa, serta koreksi rukyatul hilal (-2..+2 hari).
 class CalendarScreen extends StatefulWidget {
   const CalendarScreen({super.key});
 
@@ -15,7 +17,7 @@ class CalendarScreen extends StatefulWidget {
 }
 
 class _CalendarScreenState extends State<CalendarScreen> {
-  late DateTime _visible; // bulan Masehi yang tampil (hari ke-1)
+  late DateTime _visible;
 
   static const _masehiMonths = [
     'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -23,7 +25,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
   ];
   static const _weekdayLabels = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
 
-  static const _colorHariBesar = Color(0xFF7C4DFF);
+  static const _colorHariRaya = Color(0xFF7C4DFF);
   static const _colorDilarang = Color(0xFFE05252);
 
   @override
@@ -31,6 +33,17 @@ class _CalendarScreenState extends State<CalendarScreen> {
     super.initState();
     final now = DateTime.now();
     _visible = DateTime(now.year, now.month);
+    hijriController.addListener(_onHijriChanged);
+  }
+
+  @override
+  void dispose() {
+    hijriController.removeListener(_onHijriChanged);
+    super.dispose();
+  }
+
+  void _onHijriChanged() {
+    if (mounted) setState(() {});
   }
 
   void _shiftMonth(int delta) =>
@@ -49,14 +62,14 @@ class _CalendarScreenState extends State<CalendarScreen> {
   Color _dotColor(IslamicEventType type) => switch (type) {
         IslamicEventType.wajib => Theme.of(context).colorScheme.primary,
         IslamicEventType.sunnah => SirajTheme.gold,
-        IslamicEventType.hariBesar => _colorHariBesar,
+        IslamicEventType.hariRaya => _colorHariRaya,
         IslamicEventType.dilarang => _colorDilarang,
       };
 
   String _typeLabel(IslamicEventType type) => switch (type) {
         IslamicEventType.wajib => 'Wajib',
         IslamicEventType.sunnah => 'Sunnah',
-        IslamicEventType.hariBesar => 'Hari Besar',
+        IslamicEventType.hariRaya => 'Hari Raya Syar\'i',
         IslamicEventType.dilarang => 'Dilarang Puasa',
       };
 
@@ -73,6 +86,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
                 children: [
                   _monthNav(),
+                  const SizedBox(height: 10),
+                  _hijriOffsetBar(),
                   const SizedBox(height: 12),
                   _weekdayRow(),
                   const SizedBox(height: 6),
@@ -90,7 +105,47 @@ class _CalendarScreenState extends State<CalendarScreen> {
     );
   }
 
-  // ---------------------------------------------------------------- header
+  Widget _hijriOffsetBar() {
+    final off = hijriController.offsetDays;
+    final label = off == 0
+        ? '0 (${l10n.t('hijriStandard')})'
+        : '${off > 0 ? '+' : ''}$off ${l10n.t('daysUnit')}';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardTheme.color,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: SirajTheme.gold.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.tune, size: 17, color: SirajTheme.gold),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '${l10n.t('hijriAdjustTitle')}: $label',
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+          ),
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.remove_circle_outline, size: 20),
+            onPressed: off > -2
+                ? () => hijriController.setOffsetDays(off - 1)
+                : null,
+          ),
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.add_circle_outline, size: 20),
+            onPressed: off < 2
+                ? () => hijriController.setOffsetDays(off + 1)
+                : null,
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _header() {
     final now = DateTime.now();
     final todayLabel =
@@ -123,8 +178,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
                     Row(
                       children: [
                         IconButton(
-                          icon: const Icon(Icons.arrow_back,
-                              color: Colors.white),
+                          icon:
+                              const Icon(Icons.arrow_back, color: Colors.white),
                           onPressed: () => Navigator.pop(context),
                         ),
                         const Spacer(),
@@ -132,11 +187,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
                             color: SirajTheme.goldSoft),
                       ],
                     ),
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 14),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
                       child: Text(
-                        'Kalender',
-                        style: TextStyle(
+                        l10n.t('calendarShortTitle'),
+                        style: const TextStyle(
                           color: Colors.white,
                           fontSize: 24,
                           fontWeight: FontWeight.w800,
@@ -150,7 +205,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                         todayLabel,
                         style: TextStyle(
                           color: Colors.white.withValues(alpha: 0.85),
-                          fontSize: 14,
+                          fontSize: 13.5,
                         ),
                       ),
                     ),
@@ -169,7 +224,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
     );
   }
 
-  // ------------------------------------------------------------- navigasi
   Widget _monthNav() {
     return Row(
       children: [
@@ -194,7 +248,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
             ],
           ),
         ),
-        TextButton(onPressed: _goToday, child: const Text('Hari Ini')),
+        TextButton(onPressed: _goToday, child: Text(l10n.t('todayLabel'))),
         _navButton(Icons.chevron_right, () => _shiftMonth(1)),
       ],
     );
@@ -208,8 +262,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
         padding: const EdgeInsets.all(6),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(12),
-          border:
-              Border.all(color: SirajTheme.gold.withValues(alpha: 0.35)),
+          border: Border.all(color: SirajTheme.gold.withValues(alpha: 0.35)),
         ),
         child: Icon(icon,
             color: Theme.of(context).colorScheme.primary, size: 22),
@@ -229,7 +282,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
     return '${first.monthName} ${first.year} – ${last.monthName} ${last.year} H';
   }
 
-  // ----------------------------------------------------------------- grid
   Widget _weekdayRow() {
     return Row(
       children: _weekdayLabels
@@ -240,10 +292,12 @@ class _CalendarScreenState extends State<CalendarScreen> {
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
-                      color: Theme.of(context)
-                          .colorScheme
-                          .onSurface
-                          .withValues(alpha: 0.5),
+                      color: w == 'Jum'
+                          ? Theme.of(context).colorScheme.primary
+                          : Theme.of(context)
+                              .colorScheme
+                              .onSurface
+                              .withValues(alpha: 0.5),
                     ),
                   ),
                 ),
@@ -254,9 +308,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
   Widget _grid() {
     final firstDay = DateTime(_visible.year, _visible.month, 1);
-    final startOffset = firstDay.weekday - 1; // Senin = 0
-    final daysInMonth =
-        DateTime(_visible.year, _visible.month + 1, 0).day;
+    final startOffset = firstDay.weekday - 1;
+    final daysInMonth = DateTime(_visible.year, _visible.month + 1, 0).day;
     final cells = ((startOffset + daysInMonth) / 7).ceil() * 7;
 
     return GridView.builder(
@@ -335,9 +388,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
                                   const EdgeInsets.symmetric(horizontal: 1.2),
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: today
-                                    ? Colors.white
-                                    : _dotColor(e.type),
+                                color:
+                                    today ? Colors.white : _dotColor(e.type),
                               ),
                             ))
                         .toList(),
@@ -348,7 +400,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
     );
   }
 
-  // ---------------------------------------------------------------- legenda
   Widget _legend() {
     return Wrap(
       spacing: 14,
@@ -357,7 +408,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
       children: [
         _legendItem(Theme.of(context).colorScheme.primary, 'Wajib'),
         _legendItem(SirajTheme.gold, 'Sunnah'),
-        _legendItem(_colorHariBesar, 'Hari Besar'),
+        _legendItem(_colorHariRaya, 'Hari Raya Syar\'i'),
         _legendItem(_colorDilarang, 'Dilarang Puasa'),
       ],
     );
@@ -387,16 +438,14 @@ class _CalendarScreenState extends State<CalendarScreen> {
     );
   }
 
-  // ------------------------------------------------------------ daftar acara
   Widget _eventsSection() {
-    final daysInMonth =
-        DateTime(_visible.year, _visible.month + 1, 0).day;
+    final daysInMonth = DateTime(_visible.year, _visible.month + 1, 0).day;
     final items = <MapEntry<DateTime, List<IslamicEvent>>>[];
     for (var d = 1; d <= daysInMonth; d++) {
       final date = DateTime(_visible.year, _visible.month, d);
-      // Lewati puasa mingguan agar daftar tetap ringkas (sudah ada di grid).
       final events = IslamicEvents.forDate(date)
-          .where((e) => !e.name.startsWith('Puasa Sunnah Senin') &&
+          .where((e) =>
+              !e.name.startsWith('Puasa Sunnah Senin') &&
               !e.name.startsWith('Puasa Sunnah Kamis'))
           .toList();
       if (events.isNotEmpty) items.add(MapEntry(date, events));
@@ -408,12 +457,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
         Row(
           children: [
             Expanded(child: _ornamentLine()),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 12),
               child: Text(
-                'Catatan Bulan Ini',
-                style: const TextStyle(
-                    fontSize: 15, fontWeight: FontWeight.w700),
+                'Amalan & Hari Syar\'i Bulan Ini',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
               ),
             ),
             Expanded(child: _ornamentLine()),
@@ -425,7 +473,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
             padding: const EdgeInsets.all(20),
             child: Center(
               child: Text(
-                'Tidak ada catatan khusus bulan ini.',
+                'Tidak ada catatan khusus bulan ini selain puasa sunnah Senin & Kamis.',
+                textAlign: TextAlign.center,
                 style: TextStyle(
                   color: Theme.of(context)
                       .colorScheme
@@ -436,12 +485,12 @@ class _CalendarScreenState extends State<CalendarScreen> {
             ),
           )
         else
-          ...items.expand((entry) =>
-              entry.value.map((e) => _eventCard(entry.key, e))),
+          ...items.expand(
+              (entry) => entry.value.map((e) => _eventCard(entry.key, e))),
         const SizedBox(height: 8),
         Text(
-          'Angka kecil berwarna emas pada kalender adalah tanggal Hijriyah. '
-          'Titik emas juga menandai puasa sunnah Senin & Kamis.',
+          'Angka kecil berwarna emas adalah tanggal Hijriyah. Titik emas juga menandai puasa sunnah Senin & Kamis. '
+          'Hari raya tahunan syar\'i hanya Idul Fitri & Idul Adha.',
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 12.5,
@@ -449,7 +498,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
             color: Theme.of(context)
                 .colorScheme
                 .onSurface
-                .withValues(alpha: 0.5),
+                .withValues(alpha: 0.52),
           ),
         ),
       ],
@@ -526,15 +575,27 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 const SizedBox(height: 4),
                 Text(
                   e.description,
+                  textAlign: TextAlign.justify,
                   style: TextStyle(
-                    fontSize: 13.5,
-                    height: 1.45,
+                    fontSize: 13,
+                    height: 1.48,
                     color: Theme.of(context)
                         .colorScheme
                         .onSurface
-                        .withValues(alpha: 0.65),
+                        .withValues(alpha: 0.72),
                   ),
                 ),
+                if (e.source != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    e.source!,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: SirajTheme.gold,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

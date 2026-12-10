@@ -4,6 +4,7 @@ import '../app_theme.dart';
 import '../data/dhikr_data.dart';
 import '../data/dua_data.dart';
 import '../l10n/app_strings.dart';
+import '../services/app_database.dart';
 import '../widgets/app_header.dart';
 
 class DhikrScreen extends StatefulWidget {
@@ -16,14 +17,35 @@ class DhikrScreen extends StatefulWidget {
 class _DhikrScreenState extends State<DhikrScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tab;
-  // hitungan per item, key = id item
   final Map<int, int> _counts = {};
+  late final String _todayKey;
 
   @override
   void initState() {
     super.initState();
-    // +1 untuk tab "Doa Harian" setelah kategori dzikir pagi & petang.
+    final now = DateTime.now();
+    _todayKey =
+        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    // 5 kategori dzikir (Pagi, Petang, Ba'da Shalat, Tidur, Ruqyah) + 1 Doa Harian.
     _tab = TabController(length: dhikrData.length + 1, vsync: this);
+    _loadProgress();
+  }
+
+  Future<void> _loadProgress() async {
+    try {
+      await AppDatabase.instance.pruneOldDhikrProgress(_todayKey);
+      final saved = await AppDatabase.instance.getDhikrProgress(_todayKey);
+      if (mounted && saved.isNotEmpty) {
+        setState(() => _counts.addAll(saved));
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _updateCount(int id, int value) async {
+    setState(() => _counts[id] = value);
+    try {
+      await AppDatabase.instance.saveDhikrCount(_todayKey, id, value);
+    } catch (_) {}
   }
 
   @override
@@ -42,7 +64,7 @@ class _DhikrScreenState extends State<DhikrScreen>
           icon: Icons.auto_awesome_outlined,
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
           child: Container(
             padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
@@ -52,6 +74,8 @@ class _DhikrScreenState extends State<DhikrScreen>
             ),
             child: TabBar(
               controller: _tab,
+              isScrollable: true,
+              tabAlignment: TabAlignment.start,
               indicatorSize: TabBarIndicatorSize.tab,
               dividerColor: Colors.transparent,
               indicator: BoxDecoration(
@@ -61,12 +85,10 @@ class _DhikrScreenState extends State<DhikrScreen>
               labelColor: Colors.white,
               unselectedLabelColor: Theme.of(context).colorScheme.onSurface,
               labelStyle:
-                  const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-              // Label pendek ("Pagi" / "Petang") agar tiga tab muat tanpa
-              // terpotong; judul lengkap tetap tampil di dalam konten.
+                  const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+              labelPadding: const EdgeInsets.symmetric(horizontal: 14),
               tabs: [
-                ...dhikrData.map(
-                    (c) => Tab(text: c.title.replaceAll('Dzikir ', ''))),
+                ...dhikrData.map((c) => Tab(text: c.shortLabel)),
                 Tab(text: l10n.t('duaTab')),
               ],
             ),
@@ -86,31 +108,75 @@ class _DhikrScreenState extends State<DhikrScreen>
   }
 
   Widget _categoryList(DhikrCategory cat) {
+    final completed =
+        cat.items.where((i) => (_counts[i.id] ?? 0) >= i.count).length;
+    final primary = Theme.of(context).colorScheme.primary;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
           child: Text(
             cat.subtitle,
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 14,
+              fontSize: 13.5,
               height: 1.5,
               color: Theme.of(context)
                   .colorScheme
                   .onSurface
-                  .withValues(alpha: 0.6),
+                  .withValues(alpha: 0.62),
             ),
           ),
         ),
-        const SizedBox(height: 6),
+        // Ringkasan progres harian kategori (tersimpan otomatis per hari).
+        Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: primary.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: primary.withValues(alpha: 0.22)),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.check_circle_outline, size: 18, color: primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '${cat.title}: $completed / ${cat.items.length} selesai hari ini',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: primary,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+              if (completed > 0)
+                InkWell(
+                  onTap: () {
+                    for (final i in cat.items) {
+                      _updateCount(i.id, 0);
+                    }
+                  },
+                  child: const Text(
+                    'Reset',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                      color: SirajTheme.gold,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
         ...cat.items.map((d) => _dhikrCard(d)),
       ],
     );
   }
 
-  // ------------------------------------------------------------- Doa harian
   Widget _duaList() {
     final categories = <String>[];
     for (final d in duaData) {
@@ -125,12 +191,12 @@ class _DhikrScreenState extends State<DhikrScreen>
             l10n.t('duaSubtitle'),
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 14,
+              fontSize: 13.5,
               height: 1.5,
               color: Theme.of(context)
                   .colorScheme
                   .onSurface
-                  .withValues(alpha: 0.6),
+                  .withValues(alpha: 0.62),
             ),
           ),
         ),
@@ -160,7 +226,7 @@ class _DhikrScreenState extends State<DhikrScreen>
           Text(
             title.toUpperCase(),
             style: TextStyle(
-              fontSize: 13.5,
+              fontSize: 13,
               fontWeight: FontWeight.w800,
               letterSpacing: 1.2,
               color: Theme.of(context).colorScheme.primary,
@@ -178,8 +244,7 @@ class _DhikrScreenState extends State<DhikrScreen>
       decoration: BoxDecoration(
         color: Theme.of(context).cardTheme.color,
         borderRadius: BorderRadius.circular(20),
-        border:
-            Border.all(color: SirajTheme.gold.withValues(alpha: 0.22)),
+        border: Border.all(color: SirajTheme.gold.withValues(alpha: 0.22)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -199,7 +264,7 @@ class _DhikrScreenState extends State<DhikrScreen>
                   d.source,
                   textAlign: TextAlign.right,
                   style: const TextStyle(
-                    fontSize: 12,
+                    fontSize: 11.5,
                     fontWeight: FontWeight.w700,
                     color: SirajTheme.gold,
                   ),
@@ -218,7 +283,7 @@ class _DhikrScreenState extends State<DhikrScreen>
           Text(
             d.latin,
             style: TextStyle(
-              fontSize: 14,
+              fontSize: 13.5,
               fontStyle: FontStyle.italic,
               height: 1.55,
               color: Theme.of(context)
@@ -230,8 +295,9 @@ class _DhikrScreenState extends State<DhikrScreen>
           const SizedBox(height: 8),
           Text(
             d.translation,
+            textAlign: TextAlign.justify,
             style: TextStyle(
-              fontSize: 14.5,
+              fontSize: 14,
               height: 1.6,
               color: Theme.of(context)
                   .colorScheme
@@ -273,53 +339,64 @@ class _DhikrScreenState extends State<DhikrScreen>
                 child: Text(
                   d.title,
                   style: TextStyle(
-                    fontSize: 16,
+                    fontSize: 15.5,
                     fontWeight: FontWeight.w700,
                     color: done ? primary : null,
                   ),
                 ),
               ),
+              const SizedBox(width: 6),
               Container(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
                 decoration: BoxDecoration(
                   color: SirajTheme.gold.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
-                  d.source,
+                  '${d.count}×',
                   style: const TextStyle(
-                    fontSize: 12.5,
+                    fontSize: 12,
                     color: SirajTheme.gold,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 4),
+          Text(
+            d.source,
+            style: const TextStyle(
+              fontSize: 12,
+              color: SirajTheme.gold,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 12),
           Text(
             d.arabic,
             textAlign: TextAlign.right,
             textDirection: TextDirection.rtl,
-            style: sirajArabicStyle(context, size: 24, height: 1.9),
+            style: sirajArabicStyle(context, size: 24, height: 1.95),
           ),
           const SizedBox(height: 12),
           Text(
             d.transliteration,
             style: TextStyle(
-              fontSize: 14,
+              fontSize: 13.5,
               fontStyle: FontStyle.italic,
               height: 1.5,
               color: Theme.of(context)
                   .colorScheme
                   .onSurface
-                  .withValues(alpha: 0.6),
+                  .withValues(alpha: 0.62),
             ),
           ),
           const SizedBox(height: 8),
           Text(
             d.translation,
+            textAlign: TextAlign.justify,
             style: TextStyle(
               fontSize: 14,
               height: 1.6,
@@ -329,11 +406,31 @@ class _DhikrScreenState extends State<DhikrScreen>
                   .withValues(alpha: 0.85),
             ),
           ),
-          const SizedBox(height: 16),
+          if (d.benefit != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: primary.withValues(alpha: 0.07),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                'Faidah: ${d.benefit}',
+                textAlign: TextAlign.justify,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.45,
+                  color: primary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 14),
           ClipRRect(
             borderRadius: BorderRadius.circular(3),
             child: LinearProgressIndicator(
-              value: target == 0 ? 0 : current / target,
+              value: target == 0 ? 0 : (current / target).clamp(0.0, 1.0),
               minHeight: 6,
               backgroundColor: Theme.of(context)
                   .colorScheme
@@ -355,14 +452,14 @@ class _DhikrScreenState extends State<DhikrScreen>
       children: [
         Expanded(
           child: InkWell(
-            onTap: () => setState(() => _counts[d.id] = 0),
+            onTap: () => _updateCount(d.id, 0),
             borderRadius: BorderRadius.circular(12),
             child: Container(
               padding: const EdgeInsets.symmetric(vertical: 10),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                    color: SirajTheme.gold.withValues(alpha: 0.4)),
+                border:
+                    Border.all(color: SirajTheme.gold.withValues(alpha: 0.4)),
               ),
               child: const Row(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -371,8 +468,7 @@ class _DhikrScreenState extends State<DhikrScreen>
                   SizedBox(width: 6),
                   Text('Reset',
                       style: TextStyle(
-                          color: SirajTheme.gold,
-                          fontWeight: FontWeight.w600)),
+                          color: SirajTheme.gold, fontWeight: FontWeight.w600)),
                 ],
               ),
             ),
@@ -384,13 +480,12 @@ class _DhikrScreenState extends State<DhikrScreen>
           child: InkWell(
             onTap: () {
               final next = (current + 1).clamp(0, target);
-              // Haptik: getar lembut tiap hitungan, getar tegas saat tuntas.
               if (next == target && current < target) {
                 HapticFeedback.mediumImpact();
               } else if (next > current) {
                 HapticFeedback.selectionClick();
               }
-              setState(() => _counts[d.id] = next);
+              _updateCount(d.id, next);
             },
             borderRadius: BorderRadius.circular(12),
             child: Container(
@@ -411,9 +506,11 @@ class _DhikrScreenState extends State<DhikrScreen>
                         ? 'Selesai, Alhamdulillah'
                         : 'Hitung  $current / $target',
                     style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14),
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ],
               ),

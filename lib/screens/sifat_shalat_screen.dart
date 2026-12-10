@@ -4,8 +4,8 @@ import '../data/sifat_shalat_data.dart';
 import '../l10n/app_strings.dart';
 import '../widgets/islamic_pattern.dart';
 
-/// Panduan Sifat Shalat Nabi ﷺ: gerakan (ilustrasi piktogram) dan bacaan
-/// sesuai sunnah, disarikan dari kitab Syaikh al-Albani.
+/// Panduan Sifat Shalat Nabi ﷺ: gerakan (ilustrasi siluet polos tanpa wajah)
+/// dan bacaan sahih sesuai kitab Syaikh Muhammad Nashiruddin al-Albani.
 class SifatShalatScreen extends StatelessWidget {
   const SifatShalatScreen({super.key});
 
@@ -110,19 +110,23 @@ class SifatShalatScreen extends StatelessWidget {
   }
 
   Widget _stepCard(BuildContext context, int index, PrayerStep step) {
+    final primary = Theme.of(context).colorScheme.primary;
+    final rulingColor = switch (step.ruling) {
+      'Rukun' => primary,
+      'Wajib' => const Color(0xFFB76E00),
+      _ => SirajTheme.gold,
+    };
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: Theme.of(context).cardTheme.color,
         borderRadius: BorderRadius.circular(20),
-        border:
-            Border.all(color: SirajTheme.gold.withValues(alpha: 0.22)),
+        border: Border.all(color: SirajTheme.gold.withValues(alpha: 0.22)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Nomor + judul langkah
           Row(
             children: [
               Container(
@@ -158,25 +162,39 @@ class SifatShalatScreen extends StatelessWidget {
                 child: Text(
                   step.title,
                   style: const TextStyle(
-                      fontSize: 16.5, fontWeight: FontWeight.w800),
+                      fontSize: 16, fontWeight: FontWeight.w800),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                decoration: BoxDecoration(
+                  color: rulingColor.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  step.ruling.toUpperCase(),
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.8,
+                    color: rulingColor,
+                  ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 16),
-          // Ilustrasi + penjelasan
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                width: 96,
-                height: 96,
+                width: 92,
+                height: 92,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: Theme.of(context)
-                      .colorScheme
-                      .primary
-                      .withValues(alpha: 0.07),
+                  color: primary.withValues(alpha: 0.07),
                   border: Border.all(
                     color: SirajTheme.gold.withValues(alpha: 0.35),
                   ),
@@ -186,21 +204,37 @@ class SifatShalatScreen extends StatelessWidget {
               ),
               const SizedBox(width: 14),
               Expanded(
-                child: Text(
-                  step.description,
-                  style: TextStyle(
-                    fontSize: 14,
-                    height: 1.6,
-                    color: Theme.of(context)
-                        .colorScheme
-                        .onSurface
-                        .withValues(alpha: 0.75),
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      step.description,
+                      textAlign: TextAlign.justify,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        height: 1.6,
+                        color: Theme.of(context)
+                            .colorScheme
+                            .onSurface
+                            .withValues(alpha: 0.78),
+                      ),
+                    ),
+                    if (step.dalil != null) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        'Dalil: ${step.dalil}',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: SirajTheme.gold,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ],
           ),
-          // Bacaan
           if (step.recitations.isNotEmpty) ...[
             const SizedBox(height: 14),
             for (final r in step.recitations) _recitationBlock(context, r),
@@ -217,30 +251,43 @@ class SifatShalatScreen extends StatelessWidget {
       decoration: BoxDecoration(
         color: SirajTheme.gold.withValues(alpha: 0.06),
         borderRadius: BorderRadius.circular(14),
-        border:
-            Border.all(color: SirajTheme.gold.withValues(alpha: 0.3)),
+        border: Border.all(color: SirajTheme.gold.withValues(alpha: 0.3)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-              decoration: BoxDecoration(
-                color: SirajTheme.gold.withValues(alpha: 0.16),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Text(
-                '${l10n.t('sifatRecitation')} • ${r.label}',
-                style: const TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.0,
-                  color: SirajTheme.gold,
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                decoration: BoxDecoration(
+                  color: SirajTheme.gold.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  '${l10n.t('sifatRecitation')} • ${r.label}',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.8,
+                    color: SirajTheme.gold,
+                  ),
                 ),
               ),
-            ),
+              if (r.source != null)
+                Text(
+                  r.source!,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: SirajTheme.gold,
+                  ),
+                ),
+            ],
           ),
           const SizedBox(height: 12),
           Text(
@@ -254,7 +301,7 @@ class SifatShalatScreen extends StatelessWidget {
             Text(
               r.latin!,
               style: TextStyle(
-                fontSize: 14,
+                fontSize: 13.5,
                 fontStyle: FontStyle.italic,
                 height: 1.5,
                 color: Theme.of(context)
@@ -278,13 +325,14 @@ class SifatShalatScreen extends StatelessWidget {
               ),
               child: Text(
                 r.meaning!,
+                textAlign: TextAlign.justify,
                 style: TextStyle(
-                  fontSize: 14,
+                  fontSize: 13.5,
                   height: 1.55,
                   color: Theme.of(context)
                       .colorScheme
                       .onSurface
-                      .withValues(alpha: 0.8),
+                      .withValues(alpha: 0.82),
                 ),
               ),
             ),
@@ -310,6 +358,7 @@ class SifatShalatScreen extends StatelessWidget {
           Expanded(
             child: Text(
               l10n.t('sifatSource'),
+              textAlign: TextAlign.justify,
               style: TextStyle(
                 fontSize: 12.5,
                 height: 1.5,

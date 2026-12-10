@@ -5,18 +5,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../app_theme.dart';
 import '../data/daily_verses.dart';
 import '../data/indonesia_cities.dart';
 import '../data/islamic_events.dart';
 import '../l10n/app_strings.dart';
 import '../models/prayer_times.dart';
+import '../services/location_service.dart';
 import '../services/notification_service.dart';
 import '../services/prayer_service.dart';
+import '../services/prayer_settings_controller.dart';
+import '../utils/hijri_util.dart';
 import '../widgets/app_header.dart';
 import '../widgets/islamic_pattern.dart';
-import '../widgets/skeleton.dart';
 import 'calendar_screen.dart';
 import 'sifat_shalat_screen.dart';
 
@@ -29,133 +30,229 @@ class PrayerScreen extends StatefulWidget {
 
 class _PrayerScreenState extends State<PrayerScreen> {
   final PrayerService _service = PrayerService();
-  IndonesiaCity _city = defaultCity;
-  PrayerSchedule? _schedule;
-  bool _loading = true;
-  String? _error;
+  late PrayerSchedule _schedule;
+  bool _syncing = false;
   Timer? _ticker;
-  DateTime _now = DateTime.now();
-
-  static const _cityKey = 'siraj_selected_city';
+  final ValueNotifier<DateTime> _nowNotifier = ValueNotifier(DateTime.now());
+  int _lastDay = DateTime.now().day;
 
   @override
   void initState() {
     super.initState();
-    _loadSavedCity().then((_) => _fetch());
+    // Instan 0 ms dari engine astronomi offline, lalu sinkron di latar belakang.
+    _schedule = _service.getOfflineSchedule(
+      location: prayerSettings.location,
+      date: DateTime.now(),
+    );
+    prayerSettings.addListener(_onSettingsChanged);
+    hijriController.addListener(_onSettingsChanged);
+    _fetch();
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() => _now = DateTime.now());
+      final now = DateTime.now();
+      _nowNotifier.value = now;
+      if (now.day != _lastDay) {
+        _lastDay = now.day;
+        _fetch();
+      }
     });
   }
 
   @override
   void dispose() {
     _ticker?.cancel();
+    _nowNotifier.dispose();
+    prayerSettings.removeListener(_onSettingsChanged);
+    hijriController.removeListener(_onSettingsChanged);
     super.dispose();
   }
 
-  Future<void> _loadSavedCity() async {
-    final prefs = await SharedPreferences.getInstance();
-    final name = prefs.getString(_cityKey);
-    if (name != null) {
-      final match = indonesiaCities.where((c) => c.name == name);
-      if (match.isNotEmpty) _city = match.first;
-    }
-  }
-
-  Future<void> _saveCity(IndonesiaCity city) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_cityKey, city.name);
+  void _onSettingsChanged() {
+    if (!mounted) return;
+    setState(() {
+      _schedule = _service.getOfflineSchedule(
+        location: prayerSettings.location,
+        date: DateTime.now(),
+      );
+    });
+    _fetch();
   }
 
   Future<void> _fetch() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+    if (mounted) setState(() => _syncing = true);
     try {
-      final schedule =
-          await _service.getSchedule(city: _city, date: DateTime.now());
+      final schedule = await _service.getSchedule(
+        location: prayerSettings.location,
+        date: DateTime.now(),
+      );
       if (mounted) setState(() => _schedule = schedule);
-      // Perbarui jadwal notifikasi adzan (bila aktif) dengan data terbaru.
       notificationService.reschedule();
-    } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) setState(() => _syncing = false);
     }
   }
 
   Future<void> _pickCity() async {
-    final selected = await showModalBottomSheet<IndonesiaCity>(
+    String query = '';
+    bool locating = false;
+    final selected = await showModalBottomSheet<dynamic>(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (context) {
-        return Container(
-          padding: const EdgeInsets.only(top: 12, bottom: 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 40, height: 4,
-                margin: const EdgeInsets.only(bottom: 12),
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade400,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Row(
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            final filtered = indonesiaCities.where((c) {
+              final q = query.trim().toLowerCase();
+              if (q.isEmpty) return true;
+              return c.name.toLowerCase().contains(q) ||
+                  c.province.toLowerCase().contains(q);
+            }).toList();
+
+            return DraggableScrollableSheet(
+              expand: false,
+              initialChildSize: 0.72,
+              maxChildSize: 0.9,
+              minChildSize: 0.45,
+              builder: (_, scrollCtrl) => Padding(
+                padding: const EdgeInsets.only(top: 12, bottom: 16),
+                child: Column(
                   children: [
-                    const Icon(Icons.location_city, color: SirajTheme.emerald),
-                    const SizedBox(width: 10),
-                    Text(l10n.t('selectCity'),
-                        style: const TextStyle(
-                            fontSize: 18, fontWeight: FontWeight.w700)),
+                    Container(
+                      width: 40,
+                      height: 4,
+                      margin: const EdgeInsets.only(bottom: 12),
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade400,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: Row(
+                        children: [
+                          Icon(Icons.location_on,
+                              color: Theme.of(context).colorScheme.primary),
+                          const SizedBox(width: 10),
+                          Text(l10n.t('selectCity'),
+                              style: const TextStyle(
+                                  fontSize: 18, fontWeight: FontWeight.w800)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.tonalIcon(
+                          onPressed: locating
+                              ? null
+                              : () async {
+                                  setModalState(() => locating = true);
+                                  final pos = await LocationService()
+                                      .getCurrentLocation();
+                                  if (!ctx.mounted) return;
+                                  setModalState(() => locating = false);
+                                  if (pos == null) {
+                                    ScaffoldMessenger.of(ctx).showSnackBar(
+                                      SnackBar(
+                                          content: Text(
+                                              l10n.t('obLocationFailed'))),
+                                    );
+                                    return;
+                                  }
+                                  Navigator.pop(ctx, pos);
+                                },
+                          icon: locating
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child:
+                                      CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.my_location),
+                          label: Text(locating
+                              ? l10n.t('obLocating')
+                              : l10n.t('useGpsAnywhere')),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: TextField(
+                        onChanged: (v) => setModalState(() => query = v),
+                        decoration: InputDecoration(
+                          hintText: l10n.t('obSearchCity'),
+                          prefixIcon: const Icon(Icons.search, size: 20),
+                          isDense: true,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: ListView.builder(
+                        controller: scrollCtrl,
+                        itemCount: filtered.length,
+                        itemBuilder: (ctx, i) {
+                          final c = filtered[i];
+                          final active = !prayerSettings.location.isGps &&
+                              c.name == prayerSettings.location.name;
+                          return ListTile(
+                            leading: Icon(
+                              active
+                                  ? Icons.check_circle
+                                  : Icons.location_on_outlined,
+                              color: active
+                                  ? Theme.of(context).colorScheme.primary
+                                  : Colors.grey.shade500,
+                            ),
+                            title: Text(c.name,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w700)),
+                            subtitle: Text(c.province,
+                                style: const TextStyle(fontSize: 13)),
+                            trailing: Text('UTC+${c.timezoneOffset}',
+                                style: const TextStyle(
+                                    color: SirajTheme.gold,
+                                    fontWeight: FontWeight.w700)),
+                            onTap: () => Navigator.pop(ctx, c),
+                          );
+                        },
+                      ),
+                    ),
                   ],
                 ),
               ),
-              const Divider(height: 20),
-              Flexible(
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: indonesiaCities.length,
-                  itemBuilder: (context, i) {
-                    final c = indonesiaCities[i];
-                    final active = c.name == _city.name;
-                    return ListTile(
-                      leading: Icon(
-                        active ? Icons.check_circle : Icons.location_on_outlined,
-                        color: active ? SirajTheme.emerald : Colors.grey.shade500,
-                      ),
-                      title: Text(c.name),
-                      subtitle: Text(c.province, style: const TextStyle(fontSize: 13.5)),
-                      trailing: Text('UTC+${c.timezoneOffset}',
-                          style: const TextStyle(
-                              color: SirajTheme.gold,
-                              fontWeight: FontWeight.w600)),
-                      onTap: () => Navigator.pop(context, c),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
+            );
+          },
         );
       },
     );
-    if (selected != null && selected.name != _city.name) {
-      setState(() => _city = selected);
-      _saveCity(selected);
-      _fetch();
+
+    if (selected is IndonesiaCity) {
+      await prayerSettings.setCity(selected);
+    } else if (selected != null) {
+      // Position from GPS
+      await prayerSettings.setGpsLocation(
+        latitude: selected.latitude as double,
+        longitude: selected.longitude as double,
+        label: l10n.t('gpsLocationLabel'),
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final loc = prayerSettings.location;
+    final now = _nowNotifier.value;
+    final sky = sirajSkyGradientForSchedule(now, _schedule);
+
     return RefreshIndicator(
       onRefresh: _fetch,
       child: ListView(
@@ -163,54 +260,66 @@ class _PrayerScreenState extends State<PrayerScreen> {
         children: [
           AppHeader(
             title: l10n.t('titlePrayer'),
-            subtitle: '${l10n.t('prayerSubtitle')} • ${_city.label}',
+            subtitle: '${_schedule.sourceLabel} • ${loc.label}',
             icon: Icons.mosque_outlined,
-            gradient: sirajSkyGradient(_now),
+            gradient: sky,
           ),
-          const SizedBox(height: 16),
-          _citySelector(),
-          if (_schedule?.fromCache ?? false) ...[
-            const SizedBox(height: 8),
-            _offlineChip(),
+          const SizedBox(height: 14),
+          _citySelector(loc),
+          const SizedBox(height: 14),
+          // Hanya bagian hitung mundur & banner sensitif-waktu yang rebuild tiap detik!
+          ValueListenableBuilder<DateTime>(
+            valueListenable: _nowNotifier,
+            builder: (context, tickNow, _) {
+              final forbidden = _schedule.activeForbiddenWindow(tickNow);
+              return Column(
+                children: [
+                  _nextPrayerCard(tickNow),
+                  if (forbidden != null) ...[
+                    const SizedBox(height: 12),
+                    _forbiddenBanner(forbidden),
+                  ],
+                  if (IslamicEvents.isRamadhan(tickNow)) ...[
+                    const SizedBox(height: 12),
+                    _ramadhanBanner(tickNow),
+                  ],
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 14),
+          _dateInfo(),
+          if (IslamicEvents.isFriday(now)) ...[
+            const SizedBox(height: 12),
+            _fridaySunnahBanner(),
           ],
-          const SizedBox(height: 16),
-          if (_loading)
-            const _LoadingState()
-          else if (_error != null)
-            _ErrorState(message: _error!, onRetry: _fetch)
-          else ...[
-            _nextPrayerCard(),
-            const SizedBox(height: 16),
-            _dateInfo(),
-            if (IslamicEvents.isRamadhan(_now)) ...[
-              const SizedBox(height: 12),
-              _ramadhanBanner(),
-            ],
-            const SizedBox(height: 12),
-            _calendarEntry(),
-            const SizedBox(height: 12),
-            _sifatShalatEntry(),
-            const SizedBox(height: 12),
-            _dailyVerseCard(),
-            const SizedBox(height: 20),
-            _sectionTitle(l10n.t('scheduleToday')),
-            const SizedBox(height: 12),
-            _prayerList(),
-            const SizedBox(height: 24),
-          ],
+          const SizedBox(height: 12),
+          _nightAndForbiddenCard(),
+          const SizedBox(height: 12),
+          _quickLinksRow(),
+          const SizedBox(height: 12),
+          _dailyVerseCard(),
+          const SizedBox(height: 20),
+          _sectionTitle(l10n.t('scheduleToday')),
+          const SizedBox(height: 12),
+          ValueListenableBuilder<DateTime>(
+            valueListenable: _nowNotifier,
+            builder: (context, tickNow, _) => _prayerList(tickNow),
+          ),
+          const SizedBox(height: 24),
         ],
       ),
     );
   }
 
-  Widget _citySelector() {
+  Widget _citySelector(PrayerLocation loc) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: InkWell(
         onTap: _pickCity,
         borderRadius: BorderRadius.circular(18),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
           decoration: BoxDecoration(
             color: Theme.of(context).cardTheme.color,
             borderRadius: BorderRadius.circular(18),
@@ -218,26 +327,38 @@ class _PrayerScreenState extends State<PrayerScreen> {
           ),
           child: Row(
             children: [
-              Icon(Icons.location_on,
+              Icon(loc.isGps ? Icons.my_location : Icons.location_on,
                   color: Theme.of(context).colorScheme.primary),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(_city.name,
+                    Text(loc.name,
                         style: const TextStyle(
-                            fontWeight: FontWeight.w700, fontSize: 16)),
-                    Text(l10n.t('cityZoneNote'),
-                        style: TextStyle(
-                            fontSize: 13.5,
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurface
-                                .withValues(alpha: 0.55))),
+                            fontWeight: FontWeight.w700, fontSize: 15.5)),
+                    Text(
+                      '${_schedule.sourceLabel} • ${loc.zoneAbbr}',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Theme.of(context)
+                            .colorScheme
+                            .onSurface
+                            .withValues(alpha: 0.58),
+                      ),
+                    ),
                   ],
                 ),
               ),
+              if (_syncing)
+                const Padding(
+                  padding: EdgeInsets.only(right: 8),
+                  child: SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ),
               const Icon(Icons.keyboard_arrow_down, color: SirajTheme.gold),
             ],
           ),
@@ -246,46 +367,51 @@ class _PrayerScreenState extends State<PrayerScreen> {
     );
   }
 
-  double _progressToNext(PrayerEntry? next) {
+  double _progressToNext(PrayerEntry? next, DateTime now) {
     if (next == null) return 1;
     final prayers =
-        _schedule!.entries.where((e) => e.isPrayer).toList(growable: false);
+        _schedule.entries.where((e) => e.isPrayer).toList(growable: false);
     final idx = prayers.indexWhere((e) => e.name == next.name);
     final prev = idx <= 0
-        ? _schedule!.isha.subtract(const Duration(days: 1))
+        ? _schedule.isha.subtract(const Duration(days: 1))
         : prayers[idx - 1].time;
     final total = next.time.difference(prev).inSeconds;
     if (total <= 0) return 0;
-    return (_now.difference(prev).inSeconds / total).clamp(0.0, 1.0);
+    return (now.difference(prev).inSeconds / total).clamp(0.0, 1.0);
   }
 
-  Widget _nextPrayerCard() {
-    final next = _schedule!.nextPrayer(_now);
-    final progress = _progressToNext(next);
+  Widget _nextPrayerCard(DateTime now) {
+    final next = _schedule.nextPrayer(now);
+    final progress = _progressToNext(next, now);
+    final zone = prayerSettings.location.zoneAbbr;
     final String label;
     final String timeLabel;
     final String countdown;
+
     if (next == null) {
-      final ishaEntry =
-          _schedule!.entries.firstWhere((e) => e.name == 'Isya');
-      label = 'Isya';
-      timeLabel = ishaEntry.formattedTime();
-      countdown = 'Menuju Subuh berikutnya';
+      final tomorrowSubuh = _service
+          .getOfflineSchedule(
+            location: prayerSettings.location,
+            date: now.add(const Duration(days: 1)),
+          )
+          .fajr;
+      label = 'Subuh';
+      timeLabel =
+          '${tomorrowSubuh.hour.toString().padLeft(2, '0')}:${tomorrowSubuh.minute.toString().padLeft(2, '0')}';
+      countdown = _formatDuration(tomorrowSubuh.difference(now));
     } else {
       label = next.name;
       timeLabel = next.formattedTime();
-      final diff = next.time.difference(_now);
-      countdown = _formatDuration(diff);
+      countdown = _formatDuration(next.time.difference(now));
     }
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Container(
         decoration: BoxDecoration(
-          gradient: sirajSkyGradient(_now),
+          gradient: sirajSkyGradientForSchedule(now, _schedule),
           borderRadius: BorderRadius.circular(24),
-          border:
-              Border.all(color: SirajTheme.gold.withValues(alpha: 0.4)),
+          border: Border.all(color: SirajTheme.gold.withValues(alpha: 0.4)),
           boxShadow: [
             BoxShadow(
               color: SirajTheme.emerald.withValues(alpha: 0.25),
@@ -307,60 +433,82 @@ class _PrayerScreenState extends State<PrayerScreen> {
                     Row(
                       children: [
                         const Icon(Icons.access_time_filled,
-                            color: SirajTheme.goldSoft, size: 20),
+                            color: SirajTheme.goldSoft, size: 19),
                         const SizedBox(width: 8),
-                        Text('Shalat Berikutnya',
-                            style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.85),
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600)),
+                        Text(
+                          l10n.t('nextPrayerLabel'),
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.85),
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const Spacer(),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            '$timeLabel $zone',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ),
                       ],
                     ),
-                    const SizedBox(height: 10),
-                    Text(label,
-                        style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 38,
-                            fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 4),
-                    Text('$timeLabel ${_zoneLabel()}',
-                        style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.9),
-                            fontSize: 17.5,
-                            fontWeight: FontWeight.w500)),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 8),
+                    Text(
+                      label,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 36,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
                     Row(
                       children: [
                         _countdownRing(progress),
                         const SizedBox(width: 16),
                         Expanded(
                           child: Column(
-                            crossAxisAlignment:
-                                CrossAxisAlignment.start,
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('Menuju shalat',
-                                  style: TextStyle(
-                                      color: Colors.white
-                                          .withValues(alpha: 0.8),
-                                      fontSize: 14.5)),
-                              const SizedBox(height: 3),
-                              Text(countdown,
-                                  style: const TextStyle(
-                                      color: SirajTheme.goldSoft,
-                                      fontSize: 34,
-                                      fontWeight: FontWeight.w800,
-                                      fontFeatures: [
-                                        FontFeature.tabularFigures()
-                                      ])),
+                              Text(
+                                l10n.t('countdownToPrayer'),
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.8),
+                                  fontSize: 13.5,
+                                ),
+                              ),
                               const SizedBox(height: 2),
                               Text(
-                                next == null
-                                    ? 'Semua jadwal hari ini telah lewat'
-                                    : '${(progress * 100).round()}% waktu menuju $label telah berlalu',
-                                style: TextStyle(
-                                    color: Colors.white
-                                        .withValues(alpha: 0.72),
-                                    fontSize: 13),
+                                countdown,
+                                style: const TextStyle(
+                                  color: SirajTheme.goldSoft,
+                                  fontSize: 32,
+                                  fontWeight: FontWeight.w800,
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(4),
+                                child: LinearProgressIndicator(
+                                  value: progress,
+                                  minHeight: 5,
+                                  backgroundColor:
+                                      Colors.white.withValues(alpha: 0.18),
+                                  valueColor: const AlwaysStoppedAnimation(
+                                      SirajTheme.goldSoft),
+                                ),
                               ),
                             ],
                           ),
@@ -377,14 +525,334 @@ class _PrayerScreenState extends State<PrayerScreen> {
     );
   }
 
+  Widget _forbiddenBanner(ForbiddenPrayerWindow w) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: Colors.red.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.red.withValues(alpha: 0.45)),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.do_not_disturb_on_outlined,
+                color: Color(0xFFD32F2F), size: 22),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${l10n.t('forbiddenNowTitle')} (${w.rangeLabel()})',
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFFB71C1C),
+                    ),
+                  ),
+                  Text(
+                    w.note,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      height: 1.4,
+                      color: Theme.of(context)
+                          .colorScheme
+                          .onSurface
+                          .withValues(alpha: 0.78),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _fridaySunnahBanner() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.09),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color:
+                Theme.of(context).colorScheme.primary.withValues(alpha: 0.35),
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.auto_awesome,
+                color: Theme.of(context).colorScheme.primary, size: 22),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.t('fridayTitle'),
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    l10n.t('fridaySunnahNote'),
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      height: 1.45,
+                      color: Theme.of(context)
+                          .colorScheme
+                          .onSurface
+                          .withValues(alpha: 0.75),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Kartu Sepertiga Malam Terakhir & 3 Waktu Terlarang Shalat.
+  Widget _nightAndForbiddenCard() {
+    final zone = prayerSettings.location.zoneAbbr;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Theme.of(context).cardTheme.color,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: SirajTheme.gold.withValues(alpha: 0.25)),
+        ),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context)
+                        .colorScheme
+                        .primary
+                        .withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Icon(Icons.nights_stay,
+                      size: 19, color: Theme.of(context).colorScheme.primary),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.t('lastThirdNightTitle'),
+                        style: const TextStyle(
+                            fontSize: 14, fontWeight: FontWeight.w800),
+                      ),
+                      Text(
+                        l10n.t('lastThirdNightDesc'),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Theme.of(context)
+                              .colorScheme
+                              .onSurface
+                              .withValues(alpha: 0.58),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Text(
+                  '${_schedule.formattedLastThird()} $zone',
+                  style: const TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w800,
+                    color: SirajTheme.gold,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+            const Divider(height: 20),
+            Row(
+              children: [
+                const Icon(Icons.info_outline,
+                    size: 15, color: SirajTheme.gold),
+                const SizedBox(width: 6),
+                Text(
+                  l10n.t('forbiddenTimesHeader'),
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: Theme.of(context)
+                        .colorScheme
+                        .onSurface
+                        .withValues(alpha: 0.72),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                for (var i = 0; i < _schedule.forbiddenWindows.length; i++) ...[
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: Colors.red.withValues(alpha: 0.06),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Column(
+                        children: [
+                          Text(
+                            _schedule.forbiddenWindows[i].label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurface
+                                  .withValues(alpha: 0.72),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _schedule.forbiddenWindows[i].rangeLabel(),
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFFC62828),
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (i < _schedule.forbiddenWindows.length - 1)
+                    const SizedBox(width: 6),
+                ],
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Dua pintasan kompak bersebelahan (Kalender Hijriyah & Sifat Shalat Nabi)
+  /// untuk meminimalkan scrolling vertikal.
+  Widget _quickLinksRow() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        children: [
+          Expanded(
+            child: _quickCard(
+              icon: Icons.calendar_month,
+              title: l10n.t('calendarShortTitle'),
+              subtitle: l10n.t('calendarShortDesc'),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const CalendarScreen()),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: _quickCard(
+              icon: Icons.self_improvement,
+              title: l10n.t('sifatEntryTitle'),
+              subtitle: l10n.t('sifatEntrySubtitle'),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const SifatShalatScreen()),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _quickCard({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Theme.of(context).cardTheme.color,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: SirajTheme.gold.withValues(alpha: 0.3)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon,
+                    color: Theme.of(context).colorScheme.primary, size: 22),
+                const Spacer(),
+                const Icon(Icons.chevron_right,
+                    color: SirajTheme.gold, size: 18),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style:
+                  const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              subtitle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.35,
+                color: Theme.of(context)
+                    .colorScheme
+                    .onSurface
+                    .withValues(alpha: 0.58),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   // --------------------------------------------------------- Ayat hari ini
   final GlobalKey _verseKey = GlobalKey();
   bool _sharing = false;
 
-  /// Kartu ayat harian — sekaligus kanvas yang ditangkap menjadi gambar
-  /// saat dibagikan (RepaintBoundary, pixelRatio 3x).
   Widget _dailyVerseCard() {
-    final verse = dailyVerseFor(_now);
+    final verse = dailyVerseFor(_nowNotifier.value);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: RepaintBoundary(
@@ -414,20 +882,17 @@ class _PrayerScreenState extends State<PrayerScreen> {
                     l10n.t('dailyVerse').toUpperCase(),
                     style: const TextStyle(
                       color: SirajTheme.goldSoft,
-                      fontSize: 13,
+                      fontSize: 12.5,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 1.6,
                     ),
                   ),
                   const Spacer(),
-                  // Tombol bagikan — disembunyikan dari gambar hasil share
-                  // dengan mengecualikannya saat capture? Tidak: tombol kecil
-                  // ini ikut tergambar, jadi dibuat sangat subtle.
                   GestureDetector(
                     onTap: _sharing ? null : _shareVerse,
                     child: Icon(
                       _sharing ? Icons.hourglass_top : Icons.share_outlined,
-                      color: Colors.white.withValues(alpha: 0.75),
+                      color: Colors.white.withValues(alpha: 0.78),
                       size: 18,
                     ),
                   ),
@@ -453,7 +918,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
                   fontSize: 14,
                   height: 1.6,
                   fontStyle: FontStyle.italic,
-                  color: Colors.white.withValues(alpha: 0.85),
+                  color: Colors.white.withValues(alpha: 0.88),
                 ),
               ),
               const SizedBox(height: 10),
@@ -486,13 +951,13 @@ class _PrayerScreenState extends State<PrayerScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Taqwa',
+                'TAQWA',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 11.5,
+                  fontSize: 11,
                   letterSpacing: 3,
                   fontWeight: FontWeight.w600,
-                  color: Colors.white.withValues(alpha: 0.4),
+                  color: Colors.white.withValues(alpha: 0.42),
                 ),
               ),
             ],
@@ -502,7 +967,6 @@ class _PrayerScreenState extends State<PrayerScreen> {
     );
   }
 
-  /// Tangkap kartu ayat menjadi PNG lalu buka lembar share Android.
   Future<void> _shareVerse() async {
     setState(() => _sharing = true);
     try {
@@ -514,7 +978,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
       final dir = await getTemporaryDirectory();
       final file = File('${dir.path}/ayat_hari_ini.png');
       await file.writeAsBytes(bytes.buffer.asUint8List());
-      final verse = dailyVerseFor(_now);
+      final verse = dailyVerseFor(_nowNotifier.value);
       await SharePlus.instance.share(ShareParams(
         files: [XFile(file.path)],
         text: '${verse.reference} — dibagikan dari aplikasi Taqwa',
@@ -524,36 +988,10 @@ class _PrayerScreenState extends State<PrayerScreen> {
     }
   }
 
-  Widget _offlineChip() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Icon(Icons.cloud_off,
-            size: 14,
-            color: Theme.of(context)
-                .colorScheme
-                .onSurface
-                .withValues(alpha: 0.5)),
-        const SizedBox(width: 6),
-        Text(
-          l10n.t('offlineData'),
-          style: TextStyle(
-            fontSize: 13,
-            color: Theme.of(context)
-                .colorScheme
-                .onSurface
-                .withValues(alpha: 0.5),
-          ),
-        ),
-      ],
-    );
-  }
-
-  /// Ring progres menuju waktu shalat berikutnya.
   Widget _countdownRing(double progress) {
     return SizedBox(
-      width: 72,
-      height: 72,
+      width: 68,
+      height: 68,
       child: Stack(
         alignment: Alignment.center,
         children: [
@@ -562,8 +1000,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
             strokeWidth: 5.5,
             strokeCap: StrokeCap.round,
             backgroundColor: Colors.white.withValues(alpha: 0.18),
-            valueColor:
-                const AlwaysStoppedAnimation(SirajTheme.goldSoft),
+            valueColor: const AlwaysStoppedAnimation(SirajTheme.goldSoft),
           ),
           Text(
             '${(progress * 100).round()}%',
@@ -571,6 +1008,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
               color: Colors.white,
               fontSize: 12.5,
               fontWeight: FontWeight.w800,
+              fontFeatures: [FontFeature.tabularFigures()],
             ),
           ),
         ],
@@ -578,15 +1016,14 @@ class _PrayerScreenState extends State<PrayerScreen> {
     );
   }
 
-  /// Banner musiman Ramadhan: hitung mundur menuju berbuka.
-  Widget _ramadhanBanner() {
-    final maghrib = _schedule!.maghrib;
-    final beforeIftar = _now.isBefore(maghrib);
+  Widget _ramadhanBanner(DateTime now) {
+    final maghrib = _schedule.maghrib;
+    final beforeIftar = now.isBefore(maghrib);
+    final lastTen = IslamicEvents.isLastTenRamadhan(now);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Container(
-        padding:
-            const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
         decoration: BoxDecoration(
           gradient: const LinearGradient(
             colors: [Color(0xFF8A6A1F), Color(0xFFC9A227)],
@@ -604,18 +1041,19 @@ class _PrayerScreenState extends State<PrayerScreen> {
         ),
         child: Row(
           children: [
-            const Icon(Icons.nightlight_round,
-                color: Colors.white, size: 30),
+            const Icon(Icons.nightlight_round, color: Colors.white, size: 30),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    l10n.t('ramadhanKareem'),
+                    lastTen
+                        ? l10n.t('ramadhanLastTen')
+                        : l10n.t('ramadhanKareem'),
                     style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 16,
+                        fontSize: 15.5,
                         fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(height: 2),
@@ -624,15 +1062,15 @@ class _PrayerScreenState extends State<PrayerScreen> {
                         ? l10n.t('iftarIn')
                         : l10n.t('maghribPassed'),
                     style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.85),
-                        fontSize: 13.5),
+                        color: Colors.white.withValues(alpha: 0.88),
+                        fontSize: 13),
                   ),
                 ],
               ),
             ),
             if (beforeIftar)
               Text(
-                _formatDuration(maghrib.difference(_now)),
+                _formatDuration(maghrib.difference(now)),
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 20,
@@ -688,122 +1126,28 @@ class _PrayerScreenState extends State<PrayerScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(
         children: [
-          Expanded(child: _dateChip(Icons.event_outlined, _schedule!.formattedGregorian())),
+          Expanded(
+            child: _dateChip(
+              Icons.event_outlined,
+              _schedule.formattedGregorian(),
+            ),
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: _dateChip(
-                Icons.nights_stay_outlined,
-                '${_schedule!.dateHijri} H',
-                accent: true),
+              Icons.nights_stay_outlined,
+              '${hijriOf(_schedule.dateGregorian).label} H',
+              accent: true,
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _calendarEntry() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const CalendarScreen()),
-        ),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          decoration: BoxDecoration(
-            color: Theme.of(context).cardTheme.color,
-            borderRadius: BorderRadius.circular(18),
-            border:
-                Border.all(color: SirajTheme.gold.withValues(alpha: 0.3)),
-          ),
-          child: Row(
-            children: [
-              Icon(Icons.calendar_month,
-                  color: Theme.of(context).colorScheme.primary),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(l10n.t('calendarEntryTitle'),
-                        style: const TextStyle(
-                            fontWeight: FontWeight.w700, fontSize: 15)),
-                    Text(
-                      l10n.t('calendarEntrySubtitle'),
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: Theme.of(context)
-                            .colorScheme
-                            .onSurface
-                            .withValues(alpha: 0.55),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const Icon(Icons.chevron_right, color: SirajTheme.gold),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _sifatShalatEntry() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const SifatShalatScreen()),
-        ),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          decoration: BoxDecoration(
-            color: Theme.of(context).cardTheme.color,
-            borderRadius: BorderRadius.circular(18),
-            border:
-                Border.all(color: SirajTheme.gold.withValues(alpha: 0.3)),
-          ),
-          child: Row(
-            children: [
-              Icon(Icons.self_improvement,
-                  color: Theme.of(context).colorScheme.primary),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(l10n.t('sifatEntryTitle'),
-                        style: const TextStyle(
-                            fontWeight: FontWeight.w700, fontSize: 15)),
-                    Text(
-                      l10n.t('sifatEntrySubtitle'),
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: Theme.of(context)
-                            .colorScheme
-                            .onSurface
-                            .withValues(alpha: 0.55),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const Icon(Icons.chevron_right, color: SirajTheme.gold),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _dateChip(IconData icon, String text, {bool accent = false}) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
       decoration: BoxDecoration(
         color: accent
             ? SirajTheme.gold.withValues(alpha: 0.12)
@@ -818,50 +1162,55 @@ class _PrayerScreenState extends State<PrayerScreen> {
       child: Row(
         children: [
           Icon(icon,
-              size: 18,
+              size: 17,
               color: accent
                   ? SirajTheme.gold
                   : Theme.of(context).colorScheme.primary),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(text,
-                style: const TextStyle(
-                    fontSize: 14, fontWeight: FontWeight.w600),
-                overflow: TextOverflow.ellipsis),
+            child: Text(
+              text,
+              style:
+                  const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _prayerList() {
-    final entries = _schedule!.entries;
+  Widget _prayerList(DateTime now) {
+    final entries = _schedule.entries;
+    final nextName = _schedule.nextPrayer(now)?.name;
+    final zone = prayerSettings.location.zoneAbbr;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Column(
         children: List.generate(entries.length, (i) {
           final e = entries[i];
-          final isNext = _schedule!.nextPrayer(_now)?.name == e.name;
+          final isNext = nextName == e.name;
           return Padding(
             padding: EdgeInsets.only(bottom: i == entries.length - 1 ? 0 : 10),
-            child: _prayerRow(e, isNext),
+            child: _prayerRow(e, isNext, zone),
           );
         }),
       ),
     );
   }
 
-  Widget _prayerRow(PrayerEntry e, bool isNext) {
+  Widget _prayerRow(PrayerEntry e, bool isNext, String zone) {
+    final primary = Theme.of(context).colorScheme.primary;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
         color: isNext
-            ? SirajTheme.emerald.withValues(alpha: 0.10)
+            ? primary.withValues(alpha: 0.10)
             : Theme.of(context).cardTheme.color,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
           color: isNext
-              ? SirajTheme.emerald.withValues(alpha: 0.5)
+              ? primary.withValues(alpha: 0.55)
               : SirajTheme.gold.withValues(alpha: 0.2),
           width: isNext ? 1.5 : 1,
         ),
@@ -869,43 +1218,52 @@ class _PrayerScreenState extends State<PrayerScreen> {
       child: Row(
         children: [
           Container(
-            width: 42, height: 42,
+            width: 40,
+            height: 40,
             decoration: BoxDecoration(
-              color: isNext
-                  ? SirajTheme.emerald
-                  : SirajTheme.gold.withValues(alpha: 0.14),
+              color:
+                  isNext ? primary : SirajTheme.gold.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Icon(e.icon,
-                color: isNext ? Colors.white : SirajTheme.gold, size: 22),
+                color: isNext ? Colors.white : SirajTheme.gold, size: 21),
           ),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(e.name,
-                    style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: isNext ? FontWeight.w800 : FontWeight.w700,
-                        color: isNext ? sirajAccent(context) : null)),
+                Text(
+                  e.name,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: isNext ? FontWeight.w800 : FontWeight.w700,
+                    color: isNext ? sirajAccent(context) : null,
+                  ),
+                ),
                 if (!e.isPrayer)
-                  Text(_nonPrayerNote(e.name),
-                      style: TextStyle(
-                          fontSize: 12.5,
-                          color: Theme.of(context)
-                              .colorScheme
-                              .onSurface
-                              .withValues(alpha: 0.5))),
+                  Text(
+                    _nonPrayerNote(e.name),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Theme.of(context)
+                          .colorScheme
+                          .onSurface
+                          .withValues(alpha: 0.55),
+                    ),
+                  ),
               ],
             ),
           ),
-          Text('${e.formattedTime()} ${_zoneAbbr()}',
-              style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                  color: isNext ? sirajAccent(context) : null)),
+          Text(
+            '${e.formattedTime()} $zone',
+            style: TextStyle(
+              fontSize: 17.5,
+              fontWeight: FontWeight.w700,
+              fontFeatures: const [FontFeature.tabularFigures()],
+              color: isNext ? sirajAccent(context) : null,
+            ),
+          ),
         ],
       ),
     );
@@ -924,92 +1282,11 @@ class _PrayerScreenState extends State<PrayerScreen> {
     }
   }
 
-  String _zoneLabel() {
-    switch (_city.timezoneOffset) {
-      case 8:
-        return 'WITA';
-      case 9:
-        return 'WIT';
-      default:
-        return 'WIB';
-    }
-  }
-
-  String _zoneAbbr() => _zoneLabel();
-
   String _formatDuration(Duration d) {
     if (d.isNegative) return '00:00:00';
     final h = d.inHours.toString().padLeft(2, '0');
     final m = (d.inMinutes % 60).toString().padLeft(2, '0');
     final s = (d.inSeconds % 60).toString().padLeft(2, '0');
     return '$h:$m:$s';
-  }
-}
-
-class _LoadingState extends StatelessWidget {
-  const _LoadingState();
-  @override
-  Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.fromLTRB(16, 4, 16, 0),
-      child: Column(
-        children: [
-          ShimmerBox(height: 210, radius: 24),
-          SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(child: ShimmerBox(height: 52, radius: 14)),
-              SizedBox(width: 10),
-              Expanded(child: ShimmerBox(height: 52, radius: 14)),
-            ],
-          ),
-          SizedBox(height: 20),
-          ShimmerBox(height: 18, radius: 9),
-          SizedBox(height: 14),
-          ShimmerBox(height: 64, radius: 16),
-          SizedBox(height: 10),
-          ShimmerBox(height: 64, radius: 16),
-          SizedBox(height: 10),
-          ShimmerBox(height: 64, radius: 16),
-          SizedBox(height: 10),
-          ShimmerBox(height: 64, radius: 16),
-        ],
-      ),
-    );
-  }
-}
-
-class _ErrorState extends StatelessWidget {
-  const _ErrorState({required this.message, required this.onRetry});
-  final String message;
-  final VoidCallback onRetry;
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(40),
-      child: Column(
-        children: [
-          const Icon(Icons.cloud_off, size: 48, color: SirajTheme.gold),
-          const SizedBox(height: 14),
-          Text(l10n.t('loadFailed'),
-              style:
-                  const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-          const SizedBox(height: 6),
-          Text(l10n.t('checkConnection'),
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                  fontSize: 14,
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onSurface
-                      .withValues(alpha: 0.6))),
-          const SizedBox(height: 18),
-          FilledButton.icon(
-              onPressed: onRetry,
-              icon: const Icon(Icons.refresh),
-              label: Text(l10n.t('retry'))),
-        ],
-      ),
-    );
   }
 }
